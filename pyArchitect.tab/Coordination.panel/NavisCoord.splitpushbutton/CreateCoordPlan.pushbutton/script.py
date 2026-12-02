@@ -15,33 +15,47 @@ app = uiapp.Application
 t = DB.Transaction(doc)
 
 
-def get_viewtype(tr, a):
-    floor_plans = [i for i in a.ToElements() if i.FamilyName == "Floor Plan"]
-    for vft in a.ToElements():
-        # Walkaround over an error while retrieving Name directly from ViewType
-        params = vft.Parameters
-        iterator = params.ForwardIterator()
-        iterator.Reset()
+COORD_TYPE_NAME = "Coordination Plan"
 
-        while iterator.MoveNext():
-            try:
-                if iterator.Current.Definition.Id.ToString() == "-1002001":
-                    if iterator.Current.AsString() == "Coordination Plan":
-                        return vft
-            except:
-                pass
-    tr.Start("Create View Family Type")
-    try:
-        old_v = floor_plans[0]
-        new_v = old_v.Duplicate("Coordination Plan")
+def find_viewtype(name):
+    # Look for an existing Floor Plan view family type with the given name
+    for vft in DB.FilteredElementCollector(doc).OfClass(DB.ViewFamilyType):
         try:
-            vft.DefaultTemplateId = 0
+            if vft.Name == name and vft.ViewFamily == DB.ViewFamily.FloorPlan:
+                return vft
         except:
             pass
-        tr.Commit()
-        return new_v
-    except:
-        tr.RollBack()
+    return None
+
+def get_viewtype(tr, a):
+    vft = find_viewtype(COORD_TYPE_NAME)
+    if vft is not None:
+        return vft
+
+    floor_plans = [i for i in a.ToElements()
+                   if i.ViewFamily == DB.ViewFamily.FloorPlan]
+    if not floor_plans:
+        return None
+
+    old_v = floor_plans[0]
+    # If "Coordination Plan" is already taken by another type, try a suffix
+    for idx in range(1, 11):
+        name = COORD_TYPE_NAME if idx == 1 else "{0} {1}".format(COORD_TYPE_NAME, idx)
+        tr.Start("Create View Family Type")
+        try:
+            new_v = old_v.Duplicate(name)
+            try:
+                new_v.DefaultTemplateId = DB.ElementId.InvalidElementId
+            except:
+                pass
+            tr.Commit()
+            return new_v
+        except:
+            try:
+                tr.RollBack()
+            except:
+                pass
+    return None
 
 def get_categoryID(cat):
     if cat == "BasePoint":
@@ -99,7 +113,8 @@ def create_coord_plan(doc, vft, lvl):
     elem.CropBoxActive = False
     elem.CropBoxVisible = False
     ancrop = elem.get_Parameter(DB.BuiltInParameter.VIEWER_ANNOTATION_CROP_ACTIVE)
-    ancrop.Set(0)
+    if ancrop and not ancrop.IsReadOnly:
+        ancrop.Set(0)
 
     #Change View range to unlimited
     vr = elem.GetViewRange()
@@ -113,9 +128,15 @@ def main():
     a = DB.FilteredElementCollector(doc).OfClass(DB.ViewFamilyType)
     #Get viewtype and default level
     vf = get_viewtype(t, a)
-    level = DB.FilteredElementCollector(doc)\
-            .OfCategory(DB.BuiltInCategory.OST_Levels)\
-            .WhereElementIsNotElementType().ToElements()[0]#.FirstOrDefault()
+    if vf is None:
+        forms.alert("Could not find or create a 'Coordination Plan' "
+                    "Floor Plan view type.", exitscript=True)
+    levels = list(DB.FilteredElementCollector(doc)
+                  .OfCategory(DB.BuiltInCategory.OST_Levels)
+                  .WhereElementIsNotElementType())
+    if not levels:
+        forms.alert("No levels found in the project.", exitscript=True)
+    level = levels[0]
     #Find existing coorfination plans
     ex = find_coord(doc)
     if len(ex) == 0:
