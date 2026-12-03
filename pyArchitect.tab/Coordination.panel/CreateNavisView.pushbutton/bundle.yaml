@@ -1,7 +1,13 @@
 title:
-  es_es: Vista Navis
-  en_us: Navis View
-  ru: Вид Navis
+  es_es: |-
+    Vista
+    Navis
+  en_us: |-
+    Navis
+    View
+  ru: |-
+    Вид
+    Navis
 tooltip:
   es_es: >-
     Crea o actualiza la vista 3D de Navisworks.
