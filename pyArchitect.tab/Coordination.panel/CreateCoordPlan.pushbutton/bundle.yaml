@@ -1,7 +1,13 @@
 title:
-  es_es: Plan de Coordinación
-  en_us: Coordination Plan
-  ru: Координационный план
+  es_es: |-
+    Plan
+    coord.
+  en_us: |-
+    Coord.
+    Plan
+  ru: |-
+    Коорд.
+    план
 tooltip:
   es_es: >-
     Crea un Plan de Coordinación.
