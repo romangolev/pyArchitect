@@ -21,12 +21,13 @@ and pull-request details are added automatically to each GitHub release.
 
 ### Changed
 
-- Navis View and Coordination Plan share one split button on the
-  Coordination panel. The button always runs Navis View; the arrow opens
-  Coordination Plan.
+- Coordination Plan and Navis View are separate buttons again on the
+  Coordination panel.
 
 ### Fixed
 
+- Coordination Plan handles missing levels and view types and avoids a crash
+  when its view type cannot be found or created.
 - Review Links works on Revit 2026.
 - Delete Shared Parameters no longer deletes when you click Cancel.
 - Copy Parameter Values keeps number values as they are instead of

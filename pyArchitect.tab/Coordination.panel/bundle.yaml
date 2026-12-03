@@ -1,4 +1,5 @@
 layout:
-  - NavisCoord
+  - CreateCoordPlan
+  - CreateNavisView
   - coord1
   - coord2
