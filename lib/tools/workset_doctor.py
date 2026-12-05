@@ -49,7 +49,8 @@ from tools.link_doctor import collect_links
 from tools.worksets import S as WS
 from tools.worksets import (Fix, Result, apply_one, can_delete_worksets,
                             delete, find_workset, is_link_workset, move,
-                            rename, user_worksets, workset_contents)
+                            owned_by_others, rename, user_worksets,
+                            workset_contents)
 
 
 S = StringTable({
@@ -162,12 +163,14 @@ S = StringTable({
                  u"Gestionar subproyectos y vuelva a ejecutar la revisión.",
     },
     "done.default_left": {
-        "en_us": u"The default workset still holds {} element(s) that Revit "
-                 u"did not let move.",
-        "ru": u"В рабочем наборе по умолчанию осталось элементов, которые "
-               u"Revit не дал перенести: {}.",
+        "en_us": u"The default workset still holds {} element(s) that could "
+                 u"not be moved (borrowed by another user or locked).",
+        "ru": u"В рабочем наборе по умолчанию осталось элементов, которые не "
+               u"удалось перенести (заняты другим пользователем или "
+               u"заблокированы): {}.",
         "es_es": u"El subproyecto predeterminado todavía contiene {} "
-                 u"elemento(s) que Revit no permitió mover.",
+                 u"elemento(s) que no se pudieron mover (en uso por otro "
+                 u"usuario o bloqueados).",
     },
     "done.failed": {
         "en_us": u"Workset Doctor could not finish:\n{}",
@@ -244,9 +247,14 @@ def placed_model_elements(doc, workset_id):
             and e.get_BoundingBox(None) is not None]
 
 
-def placed_model_ids(doc, workset_id):
-    """Return the ids of the elements placed in the model on a workset."""
-    return set(id_value(e.Id) for e in placed_model_elements(doc, workset_id))
+def to_empty(doc, workset_id):
+    """Return the elements emptying a workset moves.
+
+    Links, CAD imports, levels and grids are left out: they have fixes of
+    their own, or stay where they are.
+    """
+    return [e for e in placed_model_elements(doc, workset_id)
+            if not isinstance(e, MOVED_ELSEWHERE)]
 
 
 def default_workset(worksets):
@@ -351,7 +359,7 @@ def diagnose(doc):
     fixes.extend(_link_rename_fixes(worksets, links, renames))
     fixes.extend(_move_fixes(worksets, links, homes, traffic))
     fixes.extend(_datum_fixes(worksets, datums, traffic))
-    fixes.extend(_empty_default_fixes(doc, default, links, datums))
+    fixes.extend(_empty_default_fixes(doc, default))
     delete_fixes, undeletable = _delete_fixes(worksets, contents, homes,
                                               traffic)
     fixes.extend(delete_fixes)
@@ -475,13 +483,8 @@ def _datum_fixes(worksets, datums, traffic):
                 name=DATUM_WORKSET_NAME)]
 
 
-def _empty_default_fixes(doc, default, links, datums):
-    if default is None:
-        return []
-    moved_elsewhere = set(id_value(d.Id) for d in datums)
-    for link in links:
-        moved_elsewhere |= link.element_ids()
-    if not placed_model_ids(doc, default.Id) - moved_elsewhere:
+def _empty_default_fixes(doc, default):
+    if default is None or not to_empty(doc, default.Id):
         return []
     keeps_name = _needs_rename(default) and not is_link_workset(default.Name)
     destination = default.Name if keeps_name else LEFTOVER_WORKSET_NAME
@@ -536,18 +539,22 @@ def apply_fixes(doc, fixes):
             chosen = [fix for fix in fixes if fix.kind == kind]
             if not chosen:
                 continue
+            applied = []
             with WrappedTransaction(doc, S(tx_name)):
                 for fix in chosen:
-                    result.record(fix, apply_one(doc, fix, handler))
+                    reason = apply_one(doc, fix, handler)
+                    result.record(fix, reason)
+                    if reason is None:
+                        applied.append(fix)
             if kind == KIND_EMPTY:
-                result.notes.extend(_leftovers(doc, chosen))
+                result.notes.extend(_leftovers(doc, applied))
     return result
 
 
 def _leftovers(doc, fixes):
     notes = []
     for fix in fixes:
-        left = len(placed_model_ids(doc, fix.workset_id))
+        left = len(to_empty(doc, fix.workset_id))
         if left:
             notes.append(S("done.default_left", left))
     return notes
@@ -558,22 +565,33 @@ def _move_datums(doc, fix):
     target_key = id_value(target.Id) if target is not None else None
     stray = [d for d in collect_datums(doc)
              if id_value(d.WorksetId) != target_key]
-    return _move_onto(doc, _movable_params(doc, stray), fix.name)
+    if owned_by_others(doc, stray):
+        return WS("skip.borrowed")
+    params = _workset_params(stray)
+    if any(p is None or p.IsReadOnly for p in params):
+        return WS("skip.read_only")
+    target_id = id_value(_target(doc, fix.name).Id)
+    for param in params:
+        param.Set(target_id)
+    return None
 
 
 def _empty_default(doc, fix):
+    """Move what can move off the default workset; the rest is noted after."""
     default = doc.GetWorksetTable().GetWorkset(fix.workset_id)
     if default.Name == fix.name:
         return S("skip.still_named")
-    kept = [e for e in placed_model_elements(doc, fix.workset_id)
-            if not isinstance(e, MOVED_ELSEWHERE)]
-    return _move_onto(doc, _movable_params(doc, kept), fix.name)
-
-
-def _move_onto(doc, params, name):
+    kept = to_empty(doc, fix.workset_id)
+    free = [e for e in kept if not owned_by_others(doc, [e])]
+    params = [p for p in _workset_params(free)
+              if p is not None and not p.IsReadOnly]
     if not params:
-        return WS("skip.read_only")
-    target = find_workset(doc, name) or DB.Workset.Create(doc, name)
+        return WS("skip.borrowed") if len(free) < len(kept) \
+            else WS("skip.read_only")
+    target = find_workset(doc, fix.name)
+    if target is None:
+        target = DB.Workset.Create(doc, fix.name)
+        copy_visibility(doc, fix.workset_id, target.Id)
     target_id = id_value(target.Id)
     for param in params:
         try:
@@ -583,17 +601,29 @@ def _move_onto(doc, params, name):
     return None
 
 
-def _movable_params(doc, elements):
-    params = []
-    for element in elements:
-        param = element.get_Parameter(DB.BuiltInParameter.ELEM_PARTITION_PARAM)
-        if param is None or param.IsReadOnly:
-            continue
-        if DB.WorksharingUtils.GetCheckoutStatus(doc, element.Id) \
-                == DB.CheckoutStatus.OwnedByOtherUser:
-            continue
-        params.append(param)
-    return params
+def _target(doc, name):
+    return find_workset(doc, name) or DB.Workset.Create(doc, name)
+
+
+def _workset_params(elements):
+    return [e.get_Parameter(DB.BuiltInParameter.ELEM_PARTITION_PARAM)
+            for e in elements]
+
+
+def copy_visibility(doc, source_id, target_id):
+    """Give workset `target_id` the visibility `source_id` has, in every view.
+
+    Covers the default visibility and the views and view templates that
+    override it.
+    """
+    defaults = DB.WorksetDefaultVisibilitySettings \
+        .GetWorksetDefaultVisibilitySettings(doc)
+    defaults.SetWorksetVisibility(target_id,
+                                  defaults.IsWorksetVisible(source_id))
+    for view in DB.FilteredElementCollector(doc).OfClass(DB.View):
+        visibility = view.GetWorksetVisibility(source_id)
+        if visibility != DB.WorksetVisibility.UseGlobalSetting:
+            view.SetWorksetVisibility(target_id, visibility)
 
 
 def format_summary(result, diagnosis):
