@@ -10,6 +10,9 @@ from pyrevit import forms
 import core
 
 # Toast notify for new updates
-version = core.newer_version()
-if version:
-    forms.toaster.send_toast("New update for pyArchitect extension available: {}".format(version))
+try:
+    version = core.newer_version()
+    if version:
+        forms.toaster.send_toast("New update for pyArchitect extension available: {}".format(version))
+except Exception:
+    pass
