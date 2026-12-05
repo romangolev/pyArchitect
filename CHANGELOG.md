@@ -15,8 +15,8 @@ and pull-request details are added automatically to each GitHub release.
   deleted (Revit 2023 and newer). Every level and grid goes on `Shared
   Levels and Grids`. `Workset1`, which Revit does not let delete, is emptied
   of placed model elements instead: when it was renamed, it gets its name
-  back and its elements move to a new workset with the name it had;
-  otherwise they move to `Model`. A click applies every fix; Shift+click
+  back and its elements move to a new workset with the name it had
+  and the visibility it had in each view; otherwise they move to `Model`. A click applies every fix; Shift+click
   lets you pick them.
 
 ### Changed

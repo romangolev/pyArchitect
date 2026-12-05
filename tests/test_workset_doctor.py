@@ -16,6 +16,12 @@ class Element(object):
         self.WorksetId = workset
 
 
+class ModelElement(object):
+    def __init__(self, element_id, workset):
+        self.Id = element_id
+        self.WorksetId = workset
+
+
 class Link(object):
     def __init__(self, file_name, element_ids, workset):
         self.file_name = file_name
@@ -42,12 +48,17 @@ class Doc(object):
 
 
 def run(worksets, contents, links, workshared=True, cad=(), datums=(),
-        model=None):
+        model=None, imports=()):
     table = dict((ws.Id, ws) for ws in worksets)
     placed = contents if model is None else model
+    elsewhere = dict((e.Id, e) for e in list(datums) + list(imports))
+    for link in list(links) + list(cad):
+        elsewhere.update((e.Id, e) for e in link.elements())
+    wd.MOVED_ELSEWHERE = (Element,)
     wd.user_worksets = lambda doc: table
     wd.workset_contents = lambda doc, key: set(contents.get(key, ()))
-    wd.placed_model_ids = lambda doc, key: set(placed.get(key, ()))
+    wd.placed_model_elements = lambda doc, key: [
+        elsewhere.get(i) or ModelElement(i, key) for i in placed.get(key, ())]
     wd.collect_links = lambda doc: links
     wd.can_delete_worksets = lambda: True
     wd.collect_cad_links = lambda doc: list(cad)
@@ -218,6 +229,11 @@ class CadLinkTests(unittest.TestCase):
                         cad=[dwgs])
         self.assertEqual(kinds(diagnosis), [("move", u"##_DWG")])
 
+    def test_an_imported_cad_on_workset1_does_not_ask_for_emptying(self):
+        diagnosis = run([Workset(1, u"Workset1", True)], {1: {60}}, [],
+                        imports=[Element(60, 1)])
+        self.assertEqual(kinds(diagnosis), [])
+
     def test_dwgs_already_on_the_dwg_workset_need_nothing(self):
         dwgs = CadLinks(u"DWG", [Element(30, 2)])
         diagnosis = run([Workset(1, u"Workset1", True),
@@ -240,6 +256,71 @@ class SummaryTests(unittest.TestCase):
         diagnosis = run([Workset(1, u"Workset1", True)], {}, [])
         self.assertEqual(wd.format_summary(None, diagnosis),
                          wd.S("done.healthy"))
+
+
+class Param(object):
+    def __init__(self, element):
+        self.element = element
+        self.IsReadOnly = False
+
+    def Set(self, value):
+        self.element.WorksetId = value
+
+
+class Movable(ModelElement):
+    def __init__(self, element_id, workset, borrowed=False):
+        ModelElement.__init__(self, element_id, workset)
+        self.borrowed = borrowed
+
+    def get_Parameter(self, which):
+        return Param(self)
+
+
+class Table(object):
+    def GetWorkset(self, key):
+        return Workset(key, u"Workset1", True)
+
+
+class ApplyDoc(object):
+    def GetWorksetTable(self):
+        return Table()
+
+
+class ApplyFixesTests(unittest.TestCase):
+
+    def setUp(self):
+        self.elements = []
+        wd.MOVED_ELSEWHERE = (Element,)
+        wd.find_workset = lambda doc, name: Workset(9, name)
+        wd.owned_by_others = lambda doc, elements: any(
+            e.borrowed for e in elements)
+        wd.collect_datums = lambda doc: list(self.elements)
+        wd.placed_model_elements = lambda doc, key: [
+            e for e in self.elements if e.WorksetId == key]
+
+    def apply(self, kind):
+        fix = wd.Fix(kind, u"the fix", workset_id=0, name=u"Model")
+        return wd.apply_fixes(ApplyDoc(), [fix])
+
+    def test_a_borrowed_datum_skips_the_datum_move_and_says_why(self):
+        self.elements = [Movable(1, 0), Movable(2, 0, borrowed=True)]
+        result = self.apply(wd.KIND_DATUMS)
+        self.assertEqual([e.WorksetId for e in self.elements], [0, 0])
+        self.assertEqual(result.skipped, [(u"the fix", wd.WS("skip.borrowed"))])
+
+    def test_emptying_the_default_moves_what_is_free_and_counts_the_rest(self):
+        self.elements = [Movable(1, 0), Movable(2, 0, borrowed=True),
+                         Element(3, 0)]
+        result = self.apply(wd.KIND_EMPTY)
+        self.assertEqual([e.WorksetId for e in self.elements], [9, 0, 0])
+        self.assertEqual(result.applied, [u"the fix"])
+        self.assertEqual(result.notes, [wd.S("done.default_left", 1)])
+
+    def test_emptying_a_default_where_everything_is_borrowed_is_skipped(self):
+        self.elements = [Movable(2, 0, borrowed=True)]
+        result = self.apply(wd.KIND_EMPTY)
+        self.assertEqual(result.skipped, [(u"the fix", wd.WS("skip.borrowed"))])
+        self.assertEqual(result.notes, [])
 
 
 if __name__ == "__main__":
