@@ -3,7 +3,7 @@
 This file highlights changes that affect pyArchitect users. Technical commit
 and pull-request details are added automatically to each GitHub release.
 
-## [Unreleased]
+## [1.5.0]
 
 ### Added
 
