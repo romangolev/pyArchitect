@@ -5,7 +5,6 @@
 import sys
 from pyrevit import forms
 from core.catlistenum import collect_category
-from core.transaction import WrappedTransaction
 from tools.joining import join_intersecting
 
 doc = __revit__.ActiveUIDocument.Document          # type: ignore
@@ -19,8 +18,7 @@ def main():
     elements1 = collect_category(doc, choice1).ToElements()
     elements2 = collect_category(doc, choice2).ToElements()
 
-    with WrappedTransaction(doc, "Join Elements", warning_suppressor=True):
-        join_intersecting(doc, elements1, elements2)
+    join_intersecting(doc, elements1, elements2)
 
 
 if __name__ == '__main__':
