@@ -7,34 +7,22 @@ and pull-request details are added automatically to each GitHub release.
 
 ### Added
 
-- Review Worksets gives every linked file a workset of its own, named like
-  the ones Review Links uses. A workset that holds only that link is renamed
-  rather than replaced, so it keeps its visibility settings. Links are taken
-  off every other workset, linked DWG files share one `##_DWG` workset
-  (other CAD formats get `##_DGN` and so on), and empty link worksets are
-  deleted (Revit 2023 and newer). Every level and grid goes on `Shared
-  Levels and Grids`. `Workset1`, which Revit does not let delete, is emptied
-  of placed model elements instead: when it was renamed, it gets its name
-  back and its elements move to a new workset with the name it had and
-  the visibility it had in each view; otherwise they move to `Model`. A
+- Review Worksets gives every linked file a workset of its own and takes
+  links off every other workset. Linked CAD files share one workset per
+  format (`##_DWG`), empty link worksets are deleted (Revit 2023 and newer),
+  and levels and grids go on `Shared Levels and Grids`. `Workset1` is emptied
+  of model elements, keeping the visibility of the workset they came from. A
   click applies every fix; Shift+click lets you pick them.
-
-### Changed
-
-- Coordination Plan and Navis View are separate buttons again on the
-  Coordination panel.
 
 ### Fixed
 
-- Coordination Plan handles missing levels and view types and avoids a crash
-  when its view type cannot be found or created.
+- Coordination Plan no longer crashes on missing levels or view types.
 - Review Links works on Revit 2026.
 - Delete Shared Parameters no longer deletes when you click Cancel.
-- Copy Parameter Values keeps number values as they are instead of
-  rescaling them.
+- Copy Parameter Values keeps number values as they are.
 - Plates Volume, Volume Query, Section from Wall and Create Ceiling (Revit
   2021 and earlier) run again instead of stopping with an error.
-- Join tools only join elements that actually touch.
+- Join tools only join elements that touch.
 - Select All lists each category once.
 - Revit no longer stalls at startup when GitHub cannot be reached.
 
