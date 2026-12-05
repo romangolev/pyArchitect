@@ -34,11 +34,14 @@ def findlinks():
         return True
 
 def create3D(links):
+    view_type = view_type_3d(doc)
+    if view_type is None:
+        raise LinksError("No 3D view type found in the project.")
     element_collection = (List[ElementId](li.Id for li in links)) # type: ignore
     for l in links:
         el = doc.GetElement(l.Id)
         if l.GetType().ToString() == "Autodesk.Revit.DB.RevitLinkInstance" :
-            view3d = DB.View3D.CreateIsometric(doc, view_type_3d(doc).Id)
+            view3d = DB.View3D.CreateIsometric(doc, view_type.Id)
             try:
                 view3d.Name = l.GetLinkDocument().Title
             except:

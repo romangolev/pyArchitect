@@ -29,7 +29,10 @@ if doc.IsWorkshared == True:
 else:
     forms.alert("File is not workshared")
 
-viewFamTypeId = view_type_3d(doc).Id
+view_type = view_type_3d(doc)
+if view_type is None:
+    forms.alert("No 3D view type found in the project.", exitscript=True)
+viewFamTypeId = view_type.Id
 
 views3d = []
 def create3D(worksets):
