@@ -16,13 +16,27 @@ def is_solid(item):
     return isinstance(item, DB.Solid)
 
 
+def is_instance(item):
+    return isinstance(item, DB.GeometryInstance)
+
+
+def solids(geometry):
+    """Yield the solids of `geometry`, including those of family instances."""
+    for item in geometry:
+        if is_solid(item):
+            yield item
+        elif is_instance(item):
+            for solid in solids(item.GetInstanceGeometry()):
+                yield solid
+
+
 def element_volume(element):
     """Return the volume of `element` in m³, from its geometry when needed."""
-    volume = element.get_Parameter(
-        DB.BuiltInParameter.HOST_VOLUME_COMPUTED).AsDouble()
+    computed = element.get_Parameter(DB.BuiltInParameter.HOST_VOLUME_COMPUTED)
+    volume = computed.AsDouble() if computed is not None else 0
     if not volume:
-        volume = sum(item.Volume for item in element.get_Geometry(DB.Options())
-                     if is_solid(item))
+        volume = sum(solid.Volume
+                     for solid in solids(element.get_Geometry(DB.Options())))
     return UnitConverter.convertDoubleToM3(uiapp, volume)
 
 
