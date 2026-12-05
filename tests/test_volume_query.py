@@ -23,13 +23,21 @@ class Solid(object):
         self.Volume = volume
 
 
+class Instance(object):
+    def __init__(self, solids):
+        self.solids = solids
+
+    def GetInstanceGeometry(self):
+        return self.solids
+
+
 class Wall(object):
     def __init__(self, computed, solids=()):
         self.computed = computed
         self.solids = list(solids)
 
     def get_Parameter(self, key):
-        return Value(self.computed)
+        return None if self.computed is None else Value(self.computed)
 
     def get_Geometry(self, options):
         return self.solids
@@ -41,12 +49,17 @@ class ElementVolumeTests(unittest.TestCase):
         script["UnitConverter"].convertDoubleToM3 = staticmethod(
             lambda uiapp, value: value * FT3_TO_M3)
         script["is_solid"] = lambda item: isinstance(item, Solid)
+        script["is_instance"] = lambda item: isinstance(item, Instance)
 
     def test_a_wall_with_a_computed_volume_reports_it_in_m3(self):
         self.assertAlmostEqual(script["element_volume"](Wall(100.0)), 2.83168)
 
     def test_a_wall_without_one_adds_up_its_solids(self):
         wall = Wall(0.0, [Solid(60.0), Solid(40.0)])
+        self.assertAlmostEqual(script["element_volume"](wall), 2.83168)
+
+    def test_a_wall_without_the_parameter_adds_up_nested_solids(self):
+        wall = Wall(None, [Solid(60.0), Instance([Solid(40.0)])])
         self.assertAlmostEqual(script["element_volume"](wall), 2.83168)
 
 
