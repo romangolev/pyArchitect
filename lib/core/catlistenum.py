@@ -104,4 +104,5 @@ def category_names():
 def collect_category(doc, name):
     """Return a collector of the placed elements of the category `name`."""
     category = getattr(DB.BuiltInCategory, CATEGORIES[name])
-    return DB.FilteredElementCollector(doc).OfCategory(category)         .WhereElementIsNotElementType()
+    return (DB.FilteredElementCollector(doc).OfCategory(category)
+            .WhereElementIsNotElementType())
