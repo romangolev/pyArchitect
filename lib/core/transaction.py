@@ -17,7 +17,9 @@ class WrappedTransaction:
         # Set optional warning suppressor
         if warning_suppressor is not False:
             options = self.transaction.GetFailureHandlingOptions()
-            options.SetFailuresPreprocessor(WarningSuppressor())
+            if warning_suppressor is True:
+                warning_suppressor = WarningSuppressor()
+            options.SetFailuresPreprocessor(warning_suppressor)
             self.transaction.SetFailureHandlingOptions(options)
 
     def __enter__(self):

@@ -5,7 +5,6 @@
 import sys
 from Autodesk.Revit.UI.Selection import ObjectType
 from core.selectionhelpers import CustomISelectionFilterByIdExclude, ID_MODEL_ELEMENTS
-from core.transaction import WrappedTransaction
 from tools.joining import join_intersecting
 
 uidoc = __revit__.ActiveUIDocument                       # type: ignore
@@ -34,8 +33,7 @@ def main():
 
     elements1 = [doc.GetElement(ref.ElementId) for ref in selection1]
     elements2 = [doc.GetElement(ref.ElementId) for ref in selection2]
-    with WrappedTransaction(doc, "Join Elements", warning_suppressor=True):
-        join_intersecting(doc, elements1, elements2)
+    join_intersecting(doc, elements1, elements2)
 
 if __name__ == '__main__':
     main()
