@@ -16,19 +16,25 @@ t = DB.Transaction(doc)
 
 
 COORD_TYPE_NAME = "Coordination Plan"
+COORD_TYPE_NAMES = [COORD_TYPE_NAME] + ["{0} {1}".format(COORD_TYPE_NAME, idx)
+                                        for idx in range(2, 11)]
 
-def find_viewtype(name):
-    # Look for an existing Floor Plan view family type with the given name
-    for vft in DB.FilteredElementCollector(doc).OfClass(DB.ViewFamilyType):
-        try:
-            if vft.Name == name and vft.ViewFamily == DB.ViewFamily.FloorPlan:
-                return vft
-        except:
-            pass
+def type_name(vft):
+    param = vft.get_Parameter(DB.BuiltInParameter.ALL_MODEL_TYPE_NAME)
+    return (param.AsString() if param is not None else None) or u""
+
+def find_viewtype(a):
+    plans = {}
+    for vft in a.ToElements():
+        if vft.ViewFamily == DB.ViewFamily.FloorPlan:
+            plans.setdefault(type_name(vft), vft)
+    for name in COORD_TYPE_NAMES:
+        if name in plans:
+            return plans[name]
     return None
 
 def get_viewtype(tr, a):
-    vft = find_viewtype(COORD_TYPE_NAME)
+    vft = find_viewtype(a)
     if vft is not None:
         return vft
 
@@ -38,22 +44,20 @@ def get_viewtype(tr, a):
         return None
 
     old_v = floor_plans[0]
-    # If "Coordination Plan" is already taken by another type, try a suffix
-    for idx in range(1, 11):
-        name = COORD_TYPE_NAME if idx == 1 else "{0} {1}".format(COORD_TYPE_NAME, idx)
+    for name in COORD_TYPE_NAMES:
         tr.Start("Create View Family Type")
         try:
             new_v = old_v.Duplicate(name)
             try:
                 new_v.DefaultTemplateId = DB.ElementId.InvalidElementId
-            except:
+            except Exception:
                 pass
             tr.Commit()
             return new_v
-        except:
+        except Exception:
             try:
                 tr.RollBack()
-            except:
+            except Exception:
                 pass
     return None
 
