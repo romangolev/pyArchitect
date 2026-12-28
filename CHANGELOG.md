@@ -17,6 +17,9 @@ and pull-request details are added automatically to each GitHub release.
 ### Fixed
 
 - Coordination Plan no longer crashes on missing levels or view types.
+- Worksets 3D Views clears the view template before setting workset
+  visibility, reuses and updates a view that already matches a workset, and
+  reports errors instead of silently skipping views.
 - Review Links works on Revit 2026.
 - Delete Shared Parameters no longer deletes when you click Cancel.
 - Copy Parameter Values keeps number values as they are.

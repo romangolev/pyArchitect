@@ -4,7 +4,14 @@
 import Autodesk.Revit.DB as DB
 from System.Collections.Generic import List
 
-from core.views import view_type_3d
+import core.views as views
+if not hasattr(views, "View3DService"):
+    try:
+        reload(views)
+    except NameError:
+        import importlib
+        importlib.reload(views)
+from core.views import View3DService, remove_view_template
 from tools.navis.profiles import load_profiles
 from tools.navis.settings import load as load_settings
 
@@ -37,9 +44,9 @@ STRUCTURAL_SYMBOL_SUBCATEGORY_NAMES = (
 )
 
 
-class NavisworksViewService(object):
+class NavisworksViewService(View3DService):
     def __init__(self, document, settings=None, profiles=None):
-        self.document = document
+        super(NavisworksViewService, self).__init__(document)
         self.settings = settings or load_settings()
         self.profiles = profiles or load_profiles()
 
@@ -48,17 +55,13 @@ class NavisworksViewService(object):
         return matches[0] if matches else None
 
     def find_exact(self):
-        return [view for view in self._views() if view.Name == self.settings.view_name]
+        return self.find_by_name(self.settings.view_name)
 
     def find_navis_named(self):
-        return [view for view in self._views() if "navis" in view.Name.lower()]
+        return [view for view in self.views() if "navis" in view.Name.lower()]
 
     def _views(self):
-        return [
-            view
-            for view in DB.FilteredElementCollector(self.document).OfClass(DB.View3D)
-            if not view.IsTemplate
-        ]
+        return self.views()
 
     def reconcile(self, profile=None, hidden_worksets=None, recreate=False):
         """Keep one exact configured view without touching other Navis views.
@@ -67,9 +70,7 @@ class NavisworksViewService(object):
         """
         exact_matches = self.find_exact()
         if exact_matches and not recreate:
-            keeper = exact_matches[0]
-            for duplicate in exact_matches[1:]:
-                self.document.Delete(duplicate.Id)
+            keeper = self.keep_single(exact_matches)
             self.configure(keeper, profile, hidden_worksets)
             return keeper, "UPDATED"
 
@@ -81,11 +82,7 @@ class NavisworksViewService(object):
         return self.create(profile, hidden_worksets), "CREATED"
 
     def create(self, profile=None, hidden_worksets=None):
-        view_type = view_type_3d(self.document)
-        if view_type is None:
-            raise Exception("3D ViewFamilyType not found")
-        view = DB.View3D.CreateIsometric(self.document, view_type.Id)
-        view.Name = self.settings.view_name
+        view = self.create_view(self.settings.view_name)
         self.configure(view, profile, hidden_worksets)
         return view
 
@@ -108,7 +105,10 @@ class NavisworksViewService(object):
         # changes such as detail level and display style.  Clear it first when
         # the setting requests a self-contained Navis view.
         if self.settings.remove_view_template:
-            self._remove_view_template(view)
+            try:
+                remove_view_template(view)
+            except Exception:
+                pass
 
         self._set_enum_property(
             view, "DetailLevel", DB.ViewDetailLevel, self.settings.detail_level
@@ -169,15 +169,6 @@ class NavisworksViewService(object):
     def _set_enum_property(view, property_name, enum_type, enum_name):
         try:
             setattr(view, property_name, getattr(enum_type, enum_name))
-        except Exception:
-            pass
-
-    @staticmethod
-    def _remove_view_template(view):
-        try:
-            parameter = view.get_Parameter(DB.BuiltInParameter.VIEW_TEMPLATE)
-            if parameter is not None and not parameter.IsReadOnly:
-                parameter.Set(DB.ElementId.InvalidElementId)
         except Exception:
             pass
 

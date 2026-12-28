@@ -10,6 +10,7 @@ from Autodesk.Revit.UI import *
 from Autodesk.Revit.DB import FilteredWorksetCollector
 from pyrevit import forms
 from core.views import view_type_3d
+from tools.workset_views import WorksetViewService
 
 doc = __revit__.ActiveUIDocument.Document # type: ignore
 uidoc = __revit__.ActiveUIDocument  # type: ignore
@@ -36,18 +37,7 @@ viewFamTypeId = view_type.Id
 
 views3d = []
 def create3D(worksets):
-    for ws in worksets:
-        view3d = DB.View3D.CreateIsometric(doc, viewFamTypeId)
-        #views3d.append(view3d)
-        try:
-            view3d.Name = ws.Name
-            for ws in worksets:
-                if view3d.Name ==  ws.Name:
-                    view3d.SetWorksetVisibility(ws.Id, DB.WorksetVisibility.Visible)
-                else:
-                    view3d.SetWorksetVisibility(ws.Id, DB.WorksetVisibility.Hidden)
-        except:
-            doc.Delete(view3d.Id)
+    return WorksetViewService(doc).reconcile(worksets)
 
 
 def main():
@@ -55,10 +45,10 @@ def main():
         t.Start('Create 3D')
         create3D(worksets)
         t.Commit()
-    except:
+    except Exception as error:
         t.RollBack()
         t.Dispose()
-        forms.alert("Error occured")
+        forms.alert("Error occured: {}".format(error))
 
 
 if __name__ == '__main__':

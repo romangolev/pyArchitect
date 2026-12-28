@@ -6,6 +6,14 @@
 
 import Autodesk.Revit.DB as DB
 from pyrevit import forms
+import core.views as views
+if not hasattr(views, "View3DService"):
+    try:
+        reload(views)
+    except NameError:
+        import importlib
+        importlib.reload(views)
+remove_view_template = views.remove_view_template
 
 doc = __revit__.ActiveUIDocument.Document # type: ignore
 uidoc = __revit__.ActiveUIDocument # type: ignore
@@ -95,9 +103,7 @@ def find_coord(doc):
 
 def create_coord_plan(doc, vft, lvl):
     elem = DB.ViewPlan.Create(doc, vft, lvl)
-    par = elem.get_Parameter(DB.BuiltInParameter.VIEW_TEMPLATE)
-    if par != None:
-        par.Set(DB.ElementId.InvalidElementId)
+    remove_view_template(elem)
     elem.DetailLevel = DB.ViewDetailLevel.Coarse
     elem.DisplayStyle = DB.DisplayStyle.Wireframe
     elem.Discipline = DB.ViewDiscipline.Coordination
